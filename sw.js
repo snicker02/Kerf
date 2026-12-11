@@ -1,6 +1,6 @@
 // Offline support: every file Kerf needs is cached on first visit, so the app (and the guide
 // you're following in the workshop) keeps working without a connection.
-const VERSION = 'kerf-2.0.0';
+const VERSION = 'kerf-2.0.1';
 const FILES = [
   './',
   'index.html',

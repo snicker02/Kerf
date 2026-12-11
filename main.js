@@ -35,7 +35,7 @@ import { drawReliefFigure, reliefSheets } from './render/relieffig.js';
 import { Shop } from './ui/shop.js';
 import { buildBooklet } from './export/booklet.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.0.1';
 const $ = id => document.getElementById(id);
 const IN = MM_PER_IN;
 const MAX_TRIANGLES = 3e6;
