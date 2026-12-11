@@ -223,6 +223,9 @@ sw.js · manifest.webmanifest · icon.svg   (offline and install)
 tests/   engine.test.mjs, meshio.test.mjs, projects.test.mjs (node) · browser.mjs (playwright walkthrough)
 ```
 
+## Changelog
+- **2.0.1** — Survives GPU context loss: the 3D view rebuilds its programs and buffers and redraws the block, mesh and highlight when the browser restores the context (common on phones after switching apps).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
