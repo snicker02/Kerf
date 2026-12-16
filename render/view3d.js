@@ -153,19 +153,19 @@ export class View3D {
     const gl = canvas.getContext('webgl', { antialias: true, preserveDrawingBuffer: true, alpha: false });
     if (!gl) throw new Error('WebGL is not available in this browser.');
     this.gl = gl;
-    this.ext32 = gl.getExtension('OES_element_index_uint');
-    this.prog = program(gl, VS, FS);
-    this.lprog = program(gl, LVS, LFS);
-    this.loc = {
-      pos: gl.getAttribLocation(this.prog, 'a_pos'), nrm: gl.getAttribLocation(this.prog, 'a_nrm'), aux: gl.getAttribLocation(this.prog, 'a_aux'),
-      vp: gl.getUniformLocation(this.prog, 'u_vp'), eye: gl.getUniformLocation(this.prog, 'u_eye'),
-      right: gl.getUniformLocation(this.prog, 'u_right'), up: gl.getUniformLocation(this.prog, 'u_up'),
-      grain: gl.getUniformLocation(this.prog, 'u_grain'), pith: gl.getUniformLocation(this.prog, 'u_pith'),
-      ring: gl.getUniformLocation(this.prog, 'u_ring'), toolMap: gl.getUniformLocation(this.prog, 'u_toolMap'),
-      toolR: gl.getUniformLocation(this.prog, 'u_toolR'),
-      lpos: gl.getAttribLocation(this.lprog, 'a_pos'), lvp: gl.getUniformLocation(this.lprog, 'u_vp'), lcolor: gl.getUniformLocation(this.lprog, 'u_color'),
-    };
-    this.buf = { pos: gl.createBuffer(), nrm: gl.createBuffer(), aux: gl.createBuffer(), idx: gl.createBuffer(), lines: gl.createBuffer(), hlLines: gl.createBuffer(), hlTris: gl.createBuffer() };
+    this._initGL();
+    // GPU context loss (phones reclaim it when the tab is backgrounded): stop drawing,
+    // then rebuild programs and buffers and replay the last scene, mesh and highlight on restore.
+    this.lost = false;
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this._initGL();
+      if (this._sceneArgs) this.setScene(...this._sceneArgs);
+      if (this._mesh) this.setMesh(this._mesh);
+      if (this._hlArgs) this.setHighlight(...this._hlArgs);
+      this.lost = false;
+      this.dirty = true;
+    });
     this.count = 0; this.indexed = false; this.indexType = gl.UNSIGNED_SHORT;
     this.boxLines = 0; this.hlLineCount = 0; this.hlTriCount = 0;
     this.dims = [100, 100, 100];
@@ -187,6 +187,23 @@ export class View3D {
     this.dirty = true;
     const loop = () => { this._tick(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
+  }
+
+  _initGL() {
+    const gl = this.gl;
+    this.ext32 = gl.getExtension('OES_element_index_uint');
+    this.prog = program(gl, VS, FS);
+    this.lprog = program(gl, LVS, LFS);
+    this.loc = {
+      pos: gl.getAttribLocation(this.prog, 'a_pos'), nrm: gl.getAttribLocation(this.prog, 'a_nrm'), aux: gl.getAttribLocation(this.prog, 'a_aux'),
+      vp: gl.getUniformLocation(this.prog, 'u_vp'), eye: gl.getUniformLocation(this.prog, 'u_eye'),
+      right: gl.getUniformLocation(this.prog, 'u_right'), up: gl.getUniformLocation(this.prog, 'u_up'),
+      grain: gl.getUniformLocation(this.prog, 'u_grain'), pith: gl.getUniformLocation(this.prog, 'u_pith'),
+      ring: gl.getUniformLocation(this.prog, 'u_ring'), toolMap: gl.getUniformLocation(this.prog, 'u_toolMap'),
+      toolR: gl.getUniformLocation(this.prog, 'u_toolR'),
+      lpos: gl.getAttribLocation(this.lprog, 'a_pos'), lvp: gl.getUniformLocation(this.lprog, 'u_vp'), lcolor: gl.getUniformLocation(this.lprog, 'u_color'),
+    };
+    this.buf = { pos: gl.createBuffer(), nrm: gl.createBuffer(), aux: gl.createBuffer(), idx: gl.createBuffer(), lines: gl.createBuffer(), hlLines: gl.createBuffer(), hlTris: gl.createBuffer() };
   }
 
   _bind() {
@@ -220,6 +237,7 @@ export class View3D {
   }
 
   setScene(dims, grainAxis, opt = {}) {
+    this._sceneArgs = [dims, grainAxis, opt];
     this.dims = dims.slice();
     this.target = opt.target || [0, 0, 0];
     this.labels.forEach(el => { el.hidden = !!opt.noLabels; });
@@ -246,6 +264,7 @@ export class View3D {
   }
 
   setMesh(mesh) {
+    this._mesh = mesh;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.pos); gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.nrm); gl.bufferData(gl.ARRAY_BUFFER, mesh.nrm, gl.STATIC_DRAW);
@@ -279,6 +298,7 @@ export class View3D {
 
   // hl: {type:'holes', face, holes, model} | {type:'plane', face, depth} | {type:'slice', axis, pos} | {type:'point', p} | null
   setHighlight(hl, model, plan) {
+    this._hlArgs = [hl, model, plan];
     const lines = [], tris = [];
     this.hlColor = [0.35, 0.85, 0.95, 1]; this.hlFill = [0.98, 0.72, 0.25, 0.22];
     this.markerAt = null;
@@ -369,7 +389,7 @@ export class View3D {
       if (t >= 1) this.anim = null;
       this.dirty = true;
     }
-    if (!this.dirty) return;
+    if (!this.dirty || this.lost) return;
     this.dirty = false;
     this.render();
   }
